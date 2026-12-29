@@ -1,4 +1,3 @@
-import React from 'react';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@lexical/list';
 import { INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND } from 'lexical';
@@ -10,11 +9,11 @@ interface EditorialToolbarProps {
   activeTab: string;
 }
 
-export function EditorialToolbarPlugin({ 
-  onInsertFlag, 
-  onToggleNotesMode, 
-  isNotesMode, 
-  activeTab 
+export function EditorialToolbarPlugin({
+  onInsertFlag,
+  onToggleNotesMode,
+  isNotesMode,
+  activeTab
 }: EditorialToolbarProps) {
   const [editor] = useLexicalComposerContext();
 
@@ -22,40 +21,40 @@ export function EditorialToolbarPlugin({
 
   return (
     <div className="ribbon-content active" id="editorial-ribbon">
-      
+
       {/* Lists & Indents Group */}
       <div className="group">
         <div className="btn-row">
-          <button 
-            type="button" 
-            className="btn-ribbon" 
+          <button
+            type="button"
+            className="btn-ribbon"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined)}
             title="Bullet List"
           >
             • List
           </button>
-          <button 
-            type="button" 
-            className="btn-ribbon" 
+          <button
+            type="button"
+            className="btn-ribbon"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined)}
             title="Numbered List"
           >
             1. List
           </button>
-          <button 
-            type="button" 
-            className="btn-ribbon" 
+          <button
+            type="button"
+            className="btn-ribbon"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.dispatchCommand(OUTDENT_CONTENT_COMMAND, undefined)}
             title="Decrease Indent"
           >
             ↤ Outdent
           </button>
-          <button 
-            type="button" 
-            className="btn-ribbon" 
+          <button
+            type="button"
+            className="btn-ribbon"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.dispatchCommand(INDENT_CONTENT_COMMAND, undefined)}
             title="Increase Indent"
@@ -63,57 +62,57 @@ export function EditorialToolbarPlugin({
             ↦ Indent
           </button>
         </div>
-        <div className="group-label">Lists & Indents</div>
+        <div className="group-label">Lists &amp; Indents</div>
       </div>
 
-      {/* Fact-Check Flags Group */}
+      {/* Studio Review Flags Group */}
       <div className="group">
         <div className="btn-row">
-          <button 
-            type="button" 
-            className="btn-ribbon btn-big" 
+          <button
+            type="button"
+            className="btn-ribbon btn-big"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onInsertFlag('source')}
-            title="Mark text as needing a source"
+            title="Flag line for lyric/scene revision"
           >
-            <span>📌</span>Source Needed
+            <span>📌</span>Revise Line
           </button>
-          <button 
-            type="button" 
-            className="btn-ribbon btn-big" 
+          <button
+            type="button"
+            className="btn-ribbon btn-big"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onInsertFlag('legal')}
-            title="Mark text for legal review"
+            title="Flag sample or clearance check"
           >
-            <span>⚖️</span>Legal Check
+            <span>⚖️</span>Clearance Check
           </button>
-          <button 
-            type="button" 
-            className="btn-ribbon btn-big" 
+          <button
+            type="button"
+            className="btn-ribbon btn-big"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onInsertFlag('verified')}
-            title="Mark text as verified"
+            title="Mark section locked"
           >
-            <span>✅</span>Verified
+            <span>✅</span>Locked
           </button>
         </div>
-        <div className="group-label">Fact-Check Flags</div>
+        <div className="group-label">Session Flags</div>
       </div>
 
       {/* Review Mode Group */}
       <div className="group">
-        <button 
-          type="button" 
-          className="btn-ribbon btn-big" 
+        <button
+          type="button"
+          className="btn-ribbon btn-big"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={onToggleNotesMode} 
+          onClick={onToggleNotesMode}
           style={{ color: isNotesMode ? '#00b894' : 'inherit' }}
         >
-          <span>💬</span>Editor Notes: {isNotesMode ? 'ON' : 'OFF'}
+          <span>💬</span>Co-Writer Notes: {isNotesMode ? 'ON' : 'OFF'}
         </button>
         <div className="group-label">Review Mode</div>
       </div>
-      
+
     </div>
   );
 }
