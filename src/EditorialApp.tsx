@@ -23,6 +23,7 @@ import './App.css';
 import { supabase } from './supabaseClient';
 
 type StudioMode = 'music' | 'screenplay';
+type RightPanelTab = 'splits' | 'voice';
 
 interface Collaborator {
   name: string;
@@ -54,7 +55,7 @@ function normalizeCollaborators(rawCollaborators: unknown, rawAuthors?: unknown)
 
   const names = Array.isArray(rawAuthors) && rawAuthors.length > 0
     ? rawAuthors.map(String)
-    : ['Lead Writer'];
+    : ['Writer 1 (You)'];
   const baseSplit = Math.floor((100 / names.length) * 100) / 100;
   const remainder = Number((100 - baseSplit * names.length).toFixed(2));
 
@@ -166,7 +167,7 @@ export default function EditorialApp() {
       docName: 'Untitled Session',
       orgName: organization?.name || 'Studio / Publishing Team',
       studioMode: 'music' as StudioMode,
-      collaborators: normalizeCollaborators(null, ['Lead Writer']),
+      collaborators: normalizeCollaborators(null, ['Writer 1 (You)']),
       headerText: '',
       footerText: '',
       docStatus: 'Draft',
@@ -221,10 +222,13 @@ export default function EditorialApp() {
   // --- AUTO-SAVE TRIGGER STATE ---
   const [triggerAutoSave, setTriggerAutoSave] = useState(0);
 
+  // --- RIGHT DOCKED STUDIO PANEL (LIVE SPLITS + VOICE SCRATCHPAD) ---
+  const [isRightPanelOpen, setIsRightPanelOpen] = useState(true);
+  const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>('splits');
+
   // --- STUDIO TEMPO & VOICE SCRATCHPAD STATE ---
   const [bpm, setBpm] = useState<number>(120);
   const [tapTimes, setTapTimes] = useState<number[]>([]);
-  const [isScratchpadOpen, setIsScratchpadOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [voiceClips, setVoiceClips] = useState<{ id: number; title: string; url: string; text: string }[]>(() => {
     const saved = localStorage.getItem('hv_voice_clips');
@@ -242,6 +246,7 @@ export default function EditorialApp() {
   const authorNames = collaborators.map(c => c.name);
   const totalSplit = Number(collaborators.reduce((sum, c) => sum + (Number(c.split) || 0), 0).toFixed(2));
   const isSplitValid = Math.abs(totalSplit - 100) < 0.01;
+  const primaryCollab = collaborators[0] || { name: 'Writer 1', split: 100 };
 
   const buildMetaPayload = () => ({
     docName,
@@ -301,7 +306,6 @@ export default function EditorialApp() {
     } else {
       setLastSaved(new Date().toLocaleTimeString());
 
-      // Update Library Title Visually
       setDocumentList(prev => {
         const exists = prev.find(d => d.id === currentDocId);
         if (exists) return prev.map(d => d.id === currentDocId ? { ...d, title: docName } : d);
@@ -356,8 +360,8 @@ export default function EditorialApp() {
       docName: newTitle.trim(),
       orgName: organization?.name || 'Studio / Publishing Team',
       studioMode,
-      authors: ['Lead Writer'],
-      collaborators: normalizeCollaborators(null, ['Lead Writer']),
+      authors: ['Writer 1 (You)'],
+      collaborators: normalizeCollaborators(null, ['Writer 1 (You)']),
       headerText: '',
       footerText: '',
       docStatus: 'Draft',
@@ -453,7 +457,7 @@ export default function EditorialApp() {
       ...collaborators,
       {
         name: trimmed,
-        role: studioMode === 'music' ? 'Co-Writer' : 'Screenplay by',
+        role: studioMode === 'music' ? 'Co-Writer' : 'Written by',
         pro: 'ASCAP',
         ipi: '',
         publisher: 'Self-Published',
@@ -463,6 +467,21 @@ export default function EditorialApp() {
     ];
     setCollaborators(nextList);
     setNewAuthor('');
+  };
+
+  const handleQuickAddCollaborator = () => {
+    setCollaborators(prev => [
+      ...prev,
+      {
+        name: `Co-Writer ${prev.length + 1}`,
+        role: studioMode === 'music' ? 'Beat & Chorus' : 'Written by',
+        pro: 'BMI',
+        ipi: '',
+        publisher: 'Self-Published',
+        split: 0,
+        creditBilling: '&',
+      },
+    ]);
   };
 
   const handleRemoveAuthor = (index: number) => {
@@ -817,12 +836,12 @@ export default function EditorialApp() {
         .editor-input ul ul { list-style-type: circle !important; }
         .editor-input ol ol { list-style-type: lower-alpha !important; }
 
-        /* Scratchpad Sidebar Styles */
+        /* Right Studio Panel (Live Split Sheet Preview + Voice Scratchpad) */
         .scratchpad-sidebar {
           width: 360px;
           min-width: 360px;
-          background: #1e293b;
-          border-left: 1.5px solid rgba(255, 255, 255, 0.1);
+          background: #0f172a;
+          border-left: 1px solid rgba(148, 163, 184, 0.16);
           color: #f1f5f9;
           display: flex;
           flex-direction: column;
@@ -833,12 +852,27 @@ export default function EditorialApp() {
         }
         .scratchpad-sidebar.closed { margin-right: -360px; }
         .scratchpad-toggle-handle {
-          position: absolute; left: -40px; top: 50%; transform: translateY(-50%); width: 40px; height: 80px;
-          background: #1e293b; border: 1px solid rgba(255, 255, 255, 0.1); border-right: none;
-          border-radius: 12px 0 0 12px; display: flex; align-items: center; justify-content: center;
-          cursor: pointer; color: #f1f5f9; box-shadow: -4px 0 15px rgba(0,0,0,0.15); z-index: 100;
+          position: absolute; left: -36px; top: 50%; transform: translateY(-50%); width: 36px; height: 76px;
+          background: #0f172a; border: 1px solid rgba(148, 163, 184, 0.2); border-right: none;
+          border-radius: 10px 0 0 10px; display: flex; align-items: center; justify-content: center;
+          cursor: pointer; color: #f1f5f9; box-shadow: -4px 0 15px rgba(0,0,0,0.2); z-index: 100;
         }
         .scratchpad-toggle-handle:hover { color: #38bdf8; }
+
+        .studio-split-card {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 10px;
+          background: rgba(255, 255, 255, 0.04);
+          border: 1px solid rgba(148, 163, 184, 0.16);
+          border-radius: 10px;
+          padding: 12px 14px;
+          transition: border-color 0.15s ease;
+        }
+        .studio-split-card:hover {
+          border-color: rgba(56, 189, 248, 0.45);
+        }
       `}</style>
 
       {/* Quick Access Top Bar */}
@@ -918,11 +952,11 @@ export default function EditorialApp() {
           </button>
         </div>
 
-        {/* Live Split Percentage Pill (Replaces Enterprise Integrity) */}
+        {/* Live Split Percentage Pill */}
         <button
           type="button"
-          onClick={() => setIsSplitModalOpen(true)}
-          title="Click to edit collaborator splits and credits"
+          onClick={() => { setIsRightPanelOpen(true); setRightPanelTab('splits'); }}
+          title="Open Live Split Sheet Preview"
           style={{
             background: isSplitValid ? 'var(--brand-accent)' : '#f59e0b',
             padding: '3px 10px', borderRadius: '50px', fontWeight: 800, fontSize: '11px',
@@ -1005,7 +1039,7 @@ export default function EditorialApp() {
               padding: '4px 12px', borderRadius: '4px', cursor: 'pointer', marginLeft: '10px', boxShadow: '0 2px 4px rgba(0,184,148,0.3)'
             }}
           >
-            💾 Save to Team Cloud
+            💾 Save to Cloud
           </button>
         </div>
 
@@ -1035,9 +1069,9 @@ export default function EditorialApp() {
       <div className="tabs">
         <div className={`tab ${activeTab === 'file' ? 'active' : ''}`} onClick={() => handleTabSwitch('file')}>File</div>
         <div className={`tab ${activeTab === 'home' ? 'active' : ''}`} onClick={() => handleTabSwitch('home')}>Home</div>
-        <div className={`tab ${activeTab === 'media' ? 'active' : ''}`} onClick={() => handleTabSwitch('media')}>Media & Scene</div>
-        <div className={`tab ${activeTab === 'layout' ? 'active' : ''}`} onClick={() => handleTabSwitch('layout')}>Layout & Insert</div>
-        <div className={`tab ${activeTab === 'references' ? 'active' : ''}`} onClick={() => handleTabSwitch('references')}>References & Tools</div>
+        <div className={`tab ${activeTab === 'media' ? 'active' : ''}`} onClick={() => handleTabSwitch('media')}>Media &amp; Scene</div>
+        <div className={`tab ${activeTab === 'layout' ? 'active' : ''}`} onClick={() => handleTabSwitch('layout')}>Layout &amp; Insert</div>
+        <div className={`tab ${activeTab === 'references' ? 'active' : ''}`} onClick={() => handleTabSwitch('references')}>References &amp; Tools</div>
         <div className={`tab ${activeTab === 'editorial' ? 'active' : ''}`} onClick={() => handleTabSwitch('editorial')} style={{ background: '#3b82f6', color: 'white' }}>Session Notes</div>
       </div>
 
@@ -1089,7 +1123,7 @@ export default function EditorialApp() {
               </div>
               <button type="button" className="action-btn" style={{ padding: '4px 10px', fontSize: '10px' }} onClick={handleTapTempo}>Tap Tempo</button>
             </div>
-            <div className="group-label">Tempo & Rhythm Tracker</div>
+            <div className="group-label">Tempo &amp; Rhythm Tracker</div>
           </div>
         </div>
       )}
@@ -1108,9 +1142,9 @@ export default function EditorialApp() {
         </div>
       )}
 
-      {/* Repurposed Floating Split / Credit Sheet Action Button */}
-      {viewState === 'editor' && (
-        <div className="badge-trigger" id="floating-badge-trigger" style={{ right: isScratchpadOpen ? '410px' : '40px' }}>
+      {/* Floating Split / Credit Sheet Trigger (only shown if right panel is collapsed) */}
+      {viewState === 'editor' && !isRightPanelOpen && (
+        <div className="badge-trigger" id="floating-badge-trigger" style={{ right: '40px' }}>
           <button 
             className="action-btn" 
             onClick={() => setIsSplitModalOpen(true)}
@@ -1131,7 +1165,7 @@ export default function EditorialApp() {
               <hr style={{ margin: '15px 0' }} />
               <h3>Music PRO Split Registration (ASCAP vs. BMI)</h3>
               <p style={{ marginTop: '8px', marginBottom: '16px', fontSize: '14px' }}>
-                ASCAP registers songs on a <strong>100% total scale</strong> (50% Writer / 50% Publisher), while BMI registers on a <strong>200% total scale</strong> (100% Writer / 100% Publisher). Use the <strong>Export Split Sheet</strong> button to auto-convert every writer's percentage for both portals.
+                ASCAP registers songs on a <strong>100% total scale</strong> (50% Writer / 50% Publisher), while BMI registers on a <strong>200% total scale</strong> (100% Writer / 100% Publisher). Use the <strong>Live Split Sheet Preview</strong> panel to edit shares and export both portals' exact numbers in one click.
               </p>
               <h3>Screenplay Credit Billing</h3>
               <p style={{ marginTop: '8px', marginBottom: '16px', fontSize: '14px' }}>
@@ -1200,7 +1234,7 @@ export default function EditorialApp() {
                     ErrorBoundary={LexicalErrorBoundary}
                   />
 
-                  {/* Session Credits Stamp Positioned Above Footer (Replaces Biometric Seal) */}
+                  {/* Session Credits Stamp Positioned Above Footer */}
                   {isCreditsStamped && (
                     <div style={{
                       position: 'absolute',
@@ -1295,75 +1329,288 @@ export default function EditorialApp() {
           )}
         </div>
 
-        {/* --- VOICE SCRATCHPAD SIDEBAR --- */}
-        <div id="scratchpad-sidebar" className={`scratchpad-sidebar ${isScratchpadOpen ? '' : 'closed'}`}>
-          <div className="scratchpad-toggle-handle" onClick={() => setIsScratchpadOpen(!isScratchpadOpen)}>
-            <span style={{ fontSize: '20px' }}>{isScratchpadOpen ? '▶' : '◀'}</span>
-          </div>
-          
-          <div className="scratchpad-header" style={{ padding: '20px', borderBottom: '1px solid rgba(255, 255, 255, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#0f172a' }}>
-            <div style={{ fontSize: '13px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.8px', color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>🎙️</span> Voice Scratchpad
-            </div>
-            <span style={{ fontSize: '10px', color: '#38bdf8', fontWeight: 'bold', background: 'rgba(56, 189, 248, 0.1)', padding: '2px 8px', borderRadius: '10px' }}>Session Audio</span>
+        {/* --- RIGHT DOCKED STUDIO PANEL: LIVE SPLIT SHEET PREVIEW + VOICE SCRATCHPAD --- */}
+        <div id="scratchpad-sidebar" className={`scratchpad-sidebar ${isRightPanelOpen ? '' : 'closed'}`}>
+          <div
+            className="scratchpad-toggle-handle"
+            onClick={() => setIsRightPanelOpen(!isRightPanelOpen)}
+            title={isRightPanelOpen ? 'Hide Studio Panel' : 'Show Live Splits & Voice Scratchpad'}
+          >
+            <span style={{ fontSize: '18px' }}>{isRightPanelOpen ? '▶' : '◀'}</span>
           </div>
 
-          <div className="scratchpad-content" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '15px', overflowY: 'auto', flexGrow: 1 }}>
-            <div className="voice-controls" style={{ display: 'flex', flexDirection: 'column', gap: '10px', background: 'rgba(15, 23, 42, 0.4)', padding: '15px', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.05)' }}>
-              <button 
-                onClick={toggleRecordingSession} 
-                style={{
-                  background: isRecording ? '#0f172a' : '#e11d48', color: isRecording ? '#f43f5e' : 'white',
-                  border: isRecording ? '2px solid #f43f5e' : 'none', padding: '12px', borderRadius: '8px', fontWeight: 700, cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '13px'
-                }}
-              >
-                <span>{isRecording ? '■' : '●'}</span> {isRecording ? 'Recording... Tap to Stop' : 'Record Voice Note'}
-              </button>
-              
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12px', color: '#94a3b8', paddingTop: '10px' }}>
-                <span>Or import beat/audio:</span>
-                <label style={{ background: 'rgba(255, 255, 255, 0.05)', border: '1px dashed rgba(255, 255, 255, 0.2)', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', color: '#e2e8f0' }}>
-                  📁 Choose File
-                  <input type="file" accept="audio/*" style={{ display: 'none' }} onChange={handleAudioFileInput} />
-                </label>
+          {/* Right Panel Tab Switcher */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderBottom: '1px solid rgba(148, 163, 184, 0.16)', background: '#0b1120' }}>
+            <button
+              type="button"
+              onClick={() => setRightPanelTab('splits')}
+              style={{
+                padding: '14px 10px',
+                background: rightPanelTab === 'splits' ? '#0f172a' : 'transparent',
+                color: rightPanelTab === 'splits' ? '#38bdf8' : '#94a3b8',
+                border: 'none',
+                borderBottom: rightPanelTab === 'splits' ? '2px solid #38bdf8' : '2px solid transparent',
+                fontSize: '11px',
+                fontWeight: 800,
+                textTransform: 'uppercase',
+                letterSpacing: '0.6px',
+                cursor: 'pointer',
+              }}
+            >
+              📄 Live Splits
+            </button>
+            <button
+              type="button"
+              onClick={() => setRightPanelTab('voice')}
+              style={{
+                padding: '14px 10px',
+                background: rightPanelTab === 'voice' ? '#0f172a' : 'transparent',
+                color: rightPanelTab === 'voice' ? '#38bdf8' : '#94a3b8',
+                border: 'none',
+                borderBottom: rightPanelTab === 'voice' ? '2px solid #38bdf8' : '2px solid transparent',
+                fontSize: '11px',
+                fontWeight: 800,
+                textTransform: 'uppercase',
+                letterSpacing: '0.6px',
+                cursor: 'pointer',
+              }}
+            >
+              🎙️ Voice ({voiceClips.length})
+            </button>
+          </div>
+
+          {/* TAB 1: LIVE SPLIT SHEET PREVIEW (Matches index.html Preview) */}
+          {rightPanelTab === 'splits' && (
+            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px', overflowY: 'auto', flexGrow: 1 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ fontSize: '12px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.7px', color: '#38bdf8', margin: 0 }}>
+                  {studioMode === 'music' ? 'Live Split Sheet Preview' : 'Screenplay Credit Preview'}
+                </h3>
+                <span style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  padding: '2px 8px',
+                  borderRadius: '999px',
+                  background: isSplitValid ? 'rgba(0, 184, 148, 0.16)' : 'rgba(245, 158, 11, 0.18)',
+                  color: isSplitValid ? '#00b894' : '#fbbf24',
+                }}>
+                  {totalSplit}% {isSplitValid ? '✓' : '≠ 100%'}
+                </span>
               </div>
-            </div>
 
-            <div className="voice-clips-list" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {voiceClips.length === 0 ? (
-                <div style={{ textAlign: 'center', color: '#64748b', fontSize: '12px', padding: '40px 10px', border: '2px dashed rgba(255, 255, 255, 0.05)', borderRadius: '12px', display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
-                  <span style={{ fontSize: '24px' }}>🎙️</span>
-                  <p>No vocal takes or beats yet. Record a melody idea or import an audio track to keep it alongside your lyrics.</p>
-                </div>
-              ) : (
-                voiceClips.map(clip => (
-                  <div key={clip.id} style={{ background: 'rgba(15, 23, 42, 0.6)', border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11px', color: '#94a3b8' }}>
-                      <span style={{ fontWeight: 600, color: '#f8fafc', fontSize: '12px' }}>{clip.title}</span>
-                      <button onClick={() => deleteVoiceClip(clip.id)} style={{ background: 'none', border: 'none', color: '#f43f5e', cursor: 'pointer', fontSize: '11px' }}>✖ Delete</button>
+              {/* Collaborator Cards */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {collaborators.map((c, idx) => (
+                  <div key={idx} className="studio-split-card">
+                    <div
+                      onClick={() => setIsSplitModalOpen(true)}
+                      style={{ cursor: 'pointer', flex: 1, minWidth: 0 }}
+                      title="Click to edit PRO, IPI #, Publisher, or Role"
+                    >
+                      <div style={{ fontWeight: 700, fontSize: '14px', color: '#f8fafc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {c.name}
+                      </div>
+                      <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
+                        {studioMode === 'music'
+                          ? `${c.role} • ${c.pro}${c.ipi ? ` • #${c.ipi}` : ''}`
+                          : `${c.role} • Billing: ${c.creditBilling}`}
+                      </div>
                     </div>
-                    {clip.url ? <audio src={clip.url} controls style={{ width: '100%', height: '28px' }}></audio> : <div style={{ fontSize: '10px', color: '#64748b', fontStyle: 'italic' }}>Audio cached</div>}
-                    <textarea 
-                      value={clip.text} 
-                      onChange={(e) => updateVoiceClipText(clip.id, e.target.value)} 
-                      style={{ background: 'rgba(0, 0, 0, 0.2)', border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '6px', padding: '8px', fontSize: '12px', color: '#e2e8f0', resize: 'vertical', minHeight: '50px', outline: 'none' }}
-                    />
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
-                      <button onClick={() => saveRecordedClipLocalFile(clip.id)} style={{ background: '#00b894', color: '#0f172a', border: 'none', padding: '4px 8px', borderRadius: '6px', fontWeight: 700, fontSize: '11px', cursor: 'pointer' }}>💾 Save Audio</button>
-                      <button onClick={() => setPendingTextInsert(" " + clip.text.trim() + " ")} style={{ background: '#38bdf8', color: '#0f172a', border: 'none', padding: '4px 8px', borderRadius: '6px', fontWeight: 700, fontSize: '11px', cursor: 'pointer' }}>📋 Insert Lyrics</button>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="100"
+                        value={c.split}
+                        onChange={(e) => handleUpdateCollaborator(idx, 'split', Number(e.target.value))}
+                        aria-label={`Split percentage for ${c.name}`}
+                        style={{
+                          width: '54px',
+                          background: 'transparent',
+                          border: '1px solid rgba(148, 163, 184, 0.2)',
+                          borderRadius: '6px',
+                          padding: '4px 6px',
+                          color: '#00b894',
+                          fontWeight: 800,
+                          fontSize: '15px',
+                          textAlign: 'right',
+                          outline: 'none',
+                        }}
+                      />
+                      <span style={{ color: '#00b894', fontWeight: 800, fontSize: '14px' }}>%</span>
                     </div>
                   </div>
-                ))
+                ))}
+              </div>
+
+              {/* Quick Collaborator Actions */}
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={handleQuickAddCollaborator}
+                  style={{
+                    flex: 1,
+                    background: 'rgba(255, 255, 255, 0.05)',
+                    border: '1px dashed rgba(148, 163, 184, 0.3)',
+                    color: '#e2e8f0',
+                    padding: '7px 10px',
+                    borderRadius: '8px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  + Add Co-Writer
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSplitEvenly}
+                  style={{
+                    background: 'rgba(255, 255, 255, 0.05)',
+                    border: '1px solid rgba(148, 163, 184, 0.22)',
+                    color: '#cbd5e1',
+                    padding: '7px 10px',
+                    borderRadius: '8px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  ⚖️ Split Evenly
+                </button>
+              </div>
+
+              {/* Live Auto PRO Conversion / Credit Clarity Callout */}
+              {studioMode === 'music' ? (
+                <div style={{
+                  fontSize: '11px',
+                  lineHeight: 1.55,
+                  color: '#a7f3d0',
+                  background: 'rgba(16, 185, 129, 0.1)',
+                  border: '1px solid rgba(16, 185, 129, 0.28)',
+                  borderRadius: '10px',
+                  padding: '12px 14px',
+                }}>
+                  <strong>Auto PRO Conversion ({primaryCollab.name}):</strong> Exports exact{' '}
+                  <strong>ASCAP ({(primaryCollab.split * 0.5).toFixed(1).replace(/\.0$/, '')}% W / {(primaryCollab.split * 0.5).toFixed(1).replace(/\.0$/, '')}% P)</strong> and{' '}
+                  <strong>BMI ({primaryCollab.split}% W / {primaryCollab.split}% P)</strong> entries plus signature lines for all {collaborators.length} {collaborators.length === 1 ? 'writer' : 'writers'} in one click.
+                </div>
+              ) : (
+                <div style={{
+                  fontSize: '11px',
+                  lineHeight: 1.55,
+                  color: '#a7f3d0',
+                  background: 'rgba(16, 185, 129, 0.1)',
+                  border: '1px solid rgba(16, 185, 129, 0.28)',
+                  borderRadius: '10px',
+                  padding: '12px 14px',
+                }}>
+                  <strong>Credit Clarity:</strong> Logs <strong>&amp;</strong> (writing team) vs. <strong>and</strong> (separate drafts), ownership shares, and sign-off lines before pitching.
+                </div>
               )}
+
+              {/* Primary Emerald CTA (Matches index.html Preview) */}
+              <button
+                type="button"
+                onClick={() => setIsSplitModalOpen(true)}
+                style={{
+                  width: '100%',
+                  background: '#00b894',
+                  color: '#0f172a',
+                  border: 'none',
+                  padding: '12px 16px',
+                  borderRadius: '8px',
+                  fontWeight: 800,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                  boxShadow: '0 4px 12px rgba(0, 184, 148, 0.25)',
+                }}
+              >
+                {studioMode === 'music' ? 'Edit Split Details & Export PDF' : 'Edit Credit Details & Export PDF'}
+              </button>
+
+              {/* One-Click Direct PDF Export */}
+              <button
+                type="button"
+                onClick={handleExportSplitSheetPDF}
+                style={{
+                  width: '100%',
+                  background: '#1e293b',
+                  color: '#f8fafc',
+                  border: '1px solid rgba(148, 163, 184, 0.25)',
+                  padding: '9px 14px',
+                  borderRadius: '8px',
+                  fontWeight: 700,
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                }}
+              >
+                🖨️ Quick Print / Save PDF
+              </button>
             </div>
-          </div>
+          )}
+
+          {/* TAB 2: VOICE SCRATCHPAD */}
+          {rightPanelTab === 'voice' && (
+            <div className="scratchpad-content" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '15px', overflowY: 'auto', flexGrow: 1 }}>
+              <div className="voice-controls" style={{ display: 'flex', flexDirection: 'column', gap: '10px', background: 'rgba(30, 41, 59, 0.55)', padding: '15px', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.06)' }}>
+                <button 
+                  onClick={toggleRecordingSession} 
+                  style={{
+                    background: isRecording ? '#0f172a' : '#e11d48', color: isRecording ? '#f43f5e' : 'white',
+                    border: isRecording ? '2px solid #f43f5e' : 'none', padding: '12px', borderRadius: '8px', fontWeight: 700, cursor: 'pointer',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '13px'
+                  }}
+                >
+                  <span>{isRecording ? '■' : '●'}</span> {isRecording ? 'Recording... Tap to Stop' : 'Record Voice Note'}
+                </button>
+                
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12px', color: '#94a3b8', paddingTop: '10px' }}>
+                  <span>Or import beat/audio:</span>
+                  <label style={{ background: 'rgba(255, 255, 255, 0.05)', border: '1px dashed rgba(255, 255, 255, 0.2)', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', color: '#e2e8f0' }}>
+                    📁 Choose File
+                    <input type="file" accept="audio/*" style={{ display: 'none' }} onChange={handleAudioFileInput} />
+                  </label>
+                </div>
+              </div>
+
+              <div className="voice-clips-list" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {voiceClips.length === 0 ? (
+                  <div style={{ textAlign: 'center', color: '#64748b', fontSize: '12px', padding: '40px 10px', border: '2px dashed rgba(255, 255, 255, 0.08)', borderRadius: '12px', display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
+                    <span style={{ fontSize: '24px' }}>🎙️</span>
+                    <p>No vocal takes or beats yet. Record a melody idea or import an audio track to keep it alongside your lyrics.</p>
+                  </div>
+                ) : (
+                  voiceClips.map(clip => (
+                    <div key={clip.id} style={{ background: 'rgba(30, 41, 59, 0.65)', border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11px', color: '#94a3b8' }}>
+                        <span style={{ fontWeight: 600, color: '#f8fafc', fontSize: '12px' }}>{clip.title}</span>
+                        <button onClick={() => deleteVoiceClip(clip.id)} style={{ background: 'none', border: 'none', color: '#f43f5e', cursor: 'pointer', fontSize: '11px' }}>✖ Delete</button>
+                      </div>
+                      {clip.url ? <audio src={clip.url} controls style={{ width: '100%', height: '28px' }}></audio> : <div style={{ fontSize: '10px', color: '#64748b', fontStyle: 'italic' }}>Audio cached</div>}
+                      <textarea 
+                        value={clip.text} 
+                        onChange={(e) => updateVoiceClipText(clip.id, e.target.value)} 
+                        style={{ background: 'rgba(0, 0, 0, 0.2)', border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '6px', padding: '8px', fontSize: '12px', color: '#e2e8f0', resize: 'vertical', minHeight: '50px', outline: 'none' }}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
+                        <button onClick={() => saveRecordedClipLocalFile(clip.id)} style={{ background: '#00b894', color: '#0f172a', border: 'none', padding: '4px 8px', borderRadius: '6px', fontWeight: 700, fontSize: '11px', cursor: 'pointer' }}>💾 Save Audio</button>
+                        <button onClick={() => setPendingTextInsert(" " + clip.text.trim() + " ")} style={{ background: '#38bdf8', color: '#0f172a', border: 'none', padding: '4px 8px', borderRadius: '6px', fontWeight: 700, fontSize: '11px', cursor: 'pointer' }}>📋 Insert Lyrics</button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Studio Reference Notes Sidebar Drawer */}
         {isSidebarOpen && (
-          <div className="research-sidebar" style={{ width: '320px', background: '#fff', borderLeft: '1px solid #edebe9', padding: '15px', overflowY: 'auto', position: 'fixed', right: isScratchpadOpen ? '360px' : 0, top: '230px', height: 'calc(100vh - 270px)', zIndex: 50, borderRadius: '8px 0 0 8px', boxShadow: '-4px 0 15px rgba(0,0,0,0.1)' }}>
-            <h3>Session Notes & References</h3>
+          <div className="research-sidebar" style={{ width: '320px', background: '#fff', borderLeft: '1px solid #edebe9', padding: '15px', overflowY: 'auto', position: 'fixed', right: isRightPanelOpen ? '360px' : 0, top: '230px', height: 'calc(100vh - 270px)', zIndex: 50, borderRadius: '8px 0 0 8px', boxShadow: '-4px 0 15px rgba(0,0,0,0.1)' }}>
+            <h3>Session Notes &amp; References</h3>
             <textarea 
               value={newSource}
               onChange={(e) => setNewSource(e.target.value)}
@@ -1445,7 +1692,7 @@ export default function EditorialApp() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCollaborators([...collaborators, { name: `Co-Writer ${collaborators.length + 1}`, role: studioMode === 'music' ? 'Co-Writer' : 'Written by', pro: 'ASCAP', ipi: '', publisher: 'Self-Published', split: 0, creditBilling: '&' }])}
+                  onClick={handleQuickAddCollaborator}
                   style={{ background: '#3b82f6', color: '#fff', border: 'none', padding: '5px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
                 >
                   + Add Collaborator
